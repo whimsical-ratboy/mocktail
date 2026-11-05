@@ -13,7 +13,14 @@ using MouseLockQueryCallback = bool (*)(void* context, bool* locked_center);
 class PointerCaptureBackend {
  public:
   virtual ~PointerCaptureBackend() = default;
-  virtual bool Apply(bool relative_mode, bool cursor_visible) = 0;
+  // restore_anchor_on_release only matters on a true->false transition of
+  // relative_mode. When set, the backend warps the system cursor back to
+  // wherever it was when relative_mode was last enabled. A release of
+  // Roblox's native Shift Lock must always pass false: Shift Lock can stay
+  // engaged far longer than that anchor remains meaningful. Only a purely
+  // transient RMB camera-drag release should restore it.
+  virtual bool Apply(bool relative_mode, bool cursor_visible,
+                      bool restore_anchor_on_release) = 0;
 };
 
 class WindowPointerCaptureOwner final {
@@ -51,7 +58,8 @@ class WindowPointerCaptureOwner final {
   bool cursor_visible() const { return cursor_visible_; }
 
  private:
-  bool Apply(bool capture, bool cursor_visible);
+  bool Apply(bool capture, bool cursor_visible,
+             bool restore_anchor_on_release);
 
   PointerCaptureBackend* backend_ = nullptr;
   std::mutex mutex_;
@@ -63,6 +71,7 @@ class WindowPointerCaptureOwner final {
   bool focused_ = true;
   bool right_button_held_ = false;
   bool native_lock_observed_ = false;
+  bool native_lock_active_ = false; // <-- ADD THIS TO TRACK PREVIOUS NATIVE LOCK
   bool native_lock_was_active_before_right_drag_ = false;
   bool shift_key_pressed_during_right_drag_ = false;
   bool wait_for_native_unlock_after_right_drag_ = false;
@@ -75,7 +84,8 @@ class SdlPointerCaptureBackend final : public PointerCaptureBackend {
  public:
   explicit SdlPointerCaptureBackend(void* window) : window_(window) {}
 
-  bool Apply(bool relative_mode, bool cursor_visible) override;
+  bool Apply(bool relative_mode, bool cursor_visible,
+             bool restore_anchor_on_release) override;
 
  private:
   void* window_ = nullptr;

@@ -53,7 +53,7 @@ void WindowPointerCaptureOwner::ClearQuery() {
 
 bool WindowPointerCaptureOwner::Pump(bool text_input_active) {
   if (!focused_) {
-    return Apply(false, true);
+    return Apply(false, true, true);
   }
   MouseLockQueryCallback callback = nullptr;
   void* context = nullptr;
@@ -90,27 +90,41 @@ bool WindowPointerCaptureOwner::Pump(bool text_input_active) {
   }
   const bool native_lock_active = query_ok && locked_center;
   native_lock_observed_ = native_lock_active;
+
   if (wait_for_native_unlock_after_right_drag_ && !native_lock_active) {
     wait_for_native_unlock_after_right_drag_ = false;
   }
   const bool client_active = query_ok;
   const bool native_capture_active = client_active && native_lock_active;
   const bool right_drag_active = right_button_held_;
-  // Roblox can keep Shift Lock active while chat has text focus. Honor that
-  // native lock so camera motion stays relative and cannot leave the window.
-  // Text editing only suppresses the host's fallback RMB camera capture.
+
   const bool capture_requested =
       native_capture_active || (right_drag_active && !text_input_active);
-  // When capture is released, Roblox still draws its own cursor.
-  // Show the system pointer only when the native client cannot provide one.
   const bool cursor_visible = !client_active && !capture_requested;
-  return Apply(capture_requested, cursor_visible);
+
+  // FIX: If native lock was active at ANY point during capture, or is active now,
+  // NEVER warp the cursor back on release. Only pure RMB drags should restore the anchor.
+  const bool had_native_lock = native_lock_active_ || native_capture_active ||
+                               native_lock_was_active_before_right_drag_ ||
+                               shift_key_pressed_during_right_drag_;
+
+  const bool restore_anchor_on_release =
+      right_drag_active && !had_native_lock;
+
+  // Remember native lock state for the next pump evaluation
+  native_lock_active_ = native_capture_active;
+
+  return Apply(capture_requested, cursor_visible, restore_anchor_on_release);
 }
 
 bool WindowPointerCaptureOwner::OnRightButton(bool pressed,
                                               bool text_input_active) {
   if (pressed) {
     focused_ = true;
+    // Snapshot whether native lock already predates this drag so the
+    // drag's eventual release is never mistaken for a pure transient one.
+    native_lock_was_active_before_right_drag_ = native_lock_observed_;
+    shift_key_pressed_during_right_drag_ = false;
   }
   right_button_held_ = pressed;
   return Pump(text_input_active);
@@ -118,7 +132,14 @@ bool WindowPointerCaptureOwner::OnRightButton(bool pressed,
 
 bool WindowPointerCaptureOwner::OnShiftKeyPressed(bool text_input_active) {
   focused_ = true;
-  return Pump(text_input_active);
+  const bool result = Pump(text_input_active);
+  // If Shift just turned on native lock while a drag was still active, the
+  // RMB release that follows must preserve the lock's grab, not restore
+  // the drag's now-irrelevant anchor.
+  if (right_button_held_ && native_lock_observed_) {
+    shift_key_pressed_during_right_drag_ = true;
+  }
+  return result;
 }
 
 bool WindowPointerCaptureOwner::NeedsRightButtonReleaseRecovery(
@@ -127,6 +148,10 @@ bool WindowPointerCaptureOwner::NeedsRightButtonReleaseRecovery(
 }
 
 bool WindowPointerCaptureOwner::ShouldDispatchMouseMotion() {
+  if (discard_next_motion_after_right_drag_) {
+    discard_next_motion_after_right_drag_ = false;
+    return false;
+  }
   return true;
 }
 
@@ -139,11 +164,12 @@ bool WindowPointerCaptureOwner::OnFocusLost() {
   focused_ = false;
   right_button_held_ = false;
   native_lock_observed_ = false;
+  native_lock_active_ = false; // <-- ADD THIS
   native_lock_was_active_before_right_drag_ = false;
   shift_key_pressed_during_right_drag_ = false;
   wait_for_native_unlock_after_right_drag_ = false;
   discard_next_motion_after_right_drag_ = false;
-  return Apply(false, true);
+  return Apply(false, true, true);
 }
 
 bool WindowPointerCaptureOwner::Shutdown() {
@@ -151,14 +177,16 @@ bool WindowPointerCaptureOwner::Shutdown() {
   focused_ = false;
   right_button_held_ = false;
   native_lock_observed_ = false;
+  native_lock_active_ = false; // <-- ADD THIS
   native_lock_was_active_before_right_drag_ = false;
   shift_key_pressed_during_right_drag_ = false;
   wait_for_native_unlock_after_right_drag_ = false;
   discard_next_motion_after_right_drag_ = false;
-  return Apply(false, true);
+  return Apply(false, true, true);
 }
 
-bool WindowPointerCaptureOwner::Apply(bool capture, bool cursor_visible) {
+bool WindowPointerCaptureOwner::Apply(bool capture, bool cursor_visible,
+                                      bool restore_anchor_on_release) {
   if (capture == captured_ && cursor_visible == cursor_visible_) {
     return true;
   }
@@ -167,7 +195,8 @@ bool WindowPointerCaptureOwner::Apply(bool capture, bool cursor_visible) {
     cursor_visible_ = true;
     return !capture && cursor_visible;
   }
-  if (backend_->Apply(capture, cursor_visible)) {
+  const bool releasing_capture = captured_ && !capture;
+  if (backend_->Apply(capture, cursor_visible, restore_anchor_on_release)) {
     const bool capture_changed = capture != captured_;
     const bool cursor_changed = cursor_visible != cursor_visible_;
     captured_ = capture;
@@ -181,15 +210,21 @@ bool WindowPointerCaptureOwner::Apply(bool capture, bool cursor_visible) {
       std::fprintf(stderr, "  [input] SDL system cursor %s\n",
                    cursor_visible ? "shown" : "hidden");
     }
+    if (releasing_capture) {
+      // Warping the cursor (to anchor or center) synthesizes a relative motion
+      // event on display servers (Wayland/X11). Swallow the next motion delta.
+      discard_next_motion_after_right_drag_ = true;
+    }
     return true;
   }
-  backend_->Apply(false, true);
+  backend_->Apply(false, true, false);
   captured_ = false;
   cursor_visible_ = true;
   return false;
 }
 
-bool SdlPointerCaptureBackend::Apply(bool relative_mode, bool cursor_visible) {
+bool SdlPointerCaptureBackend::Apply(bool relative_mode, bool cursor_visible,
+                                     bool restore_anchor_on_release) {
   auto* window = static_cast<SDL_Window*>(window_);
   if (window == nullptr) {
     return false;
@@ -200,10 +235,21 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, bool cursor_visible) {
     capture_anchor_valid_ = true;
     SDL_SetWindowMouseGrab(window, true);
   }
-  if (!relative_mode && relative_mode_ && capture_anchor_valid_) {
-    // SDL requires the warp before relative mode is disabled. This preserves
-    // the desktop pointer position across Roblox's transient RMB camera drag.
-    SDL_WarpMouseInWindow(window, capture_anchor_x_, capture_anchor_y_);
+  if (!relative_mode && relative_mode_) {
+    if (restore_anchor_on_release && capture_anchor_valid_) {
+      // Transient right-drag release: restore pointer to where the drag started.
+      SDL_WarpMouseInWindow(window, capture_anchor_x_, capture_anchor_y_);
+    } else {
+      // Shift Lock / native lock release: warp system pointer to the center of
+      // the window so the compositor cursor aligns with the in-game crosshair.
+      int w = 0;
+      int h = 0;
+      SDL_GetWindowSize(window, &w, &h);
+      if (w > 0 && h > 0) {
+        SDL_WarpMouseInWindow(window, static_cast<float>(w) / 2.0f,
+                              static_cast<float>(h) / 2.0f);
+      }
+    }
     SDL_SetWindowMouseGrab(window, false);
   }
   if (relative_mode != relative_mode_ &&

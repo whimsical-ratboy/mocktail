@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Mocktail
+Name=MocktailModif
 GenericName=Roblox Player
 Comment=Play Roblox on Linux
 Exec=mocktail %u
