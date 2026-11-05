@@ -186,7 +186,7 @@
         {
           "type": "git",
           "path": "../..",
-          "branch": "main"
+          "branch": "local/preserve-my-patches"
         }
       ]
     }
