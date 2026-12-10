@@ -24,6 +24,15 @@ bool InputTraceEnabled() {
   return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
 }
 
+float MouseWheelDelta(float delta_y) {
+  static const char* value = std::getenv("MOCKTAIL_GAMESCOPE_WHEEL_FIX");
+  const bool gamescope_wayland_fix =
+      value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
+  // Nested Gamescope Wayland forwards wheel detents in 1.0 axis units, while
+  // SDL's Wayland path and Roblox's native input handler use 10 units/detent.
+  return gamescope_wayland_fix ? delta_y * 10.0F : delta_y;
+}
+
 Status InvalidArgument(const char* message) {
   return Status::Error(StatusCode::kInvalidArgument,
                        message != nullptr ? message : "invalid input event");
@@ -643,6 +652,7 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseWheelLocked(
   }
   const platform::SurfaceCoordinateTransform transform =
       CoordinateTransform(snapshot_.viewport);
+  const float native_delta_y = MouseWheelDelta(event.delta_y);
   if (!event.relative_mode) {
     mouse_x_ = transform.HostLogicalToGuestX(std::max(0.0f, event.mouse_x));
     mouse_y_ = transform.HostLogicalToGuestY(std::max(0.0f, event.mouse_y));
@@ -650,16 +660,17 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseWheelLocked(
   const float native_x = std::max(0.0f, mouse_x_);
   const float native_y = std::max(0.0f, mouse_y_);
   Status status =
-      sink_.mouse_wheel(sink_.context, native_x, native_y, event.delta_y);
+      sink_.mouse_wheel(sink_.context, native_x, native_y, native_delta_y);
   static unsigned trace_count = 0;
   if (InputTraceEnabled() && trace_count < 12) {
     ++trace_count;
     std::fprintf(stderr,
                  "  [input-trace] roblox-wheel n=%u relative=%d "
-                 "guest=(%.3f,%.3f) delta=(%.3f,%.3f) "
+                 "guest=(%.3f,%.3f) delta=(%.3f,%.3f) forwarded_delta=%.3f "
                  "viewport=%dx%d pixels=%dx%d scale=%.4f native_ok=%d\n",
                  trace_count, event.relative_mode ? 1 : 0, native_x, native_y,
-                 event.delta_x, event.delta_y, transform.logical_width,
+                 event.delta_x, event.delta_y, native_delta_y,
+                 transform.logical_width,
                  transform.logical_height, transform.pixel_width,
                  transform.pixel_height, transform.density_scale,
                  status.ok() ? 1 : 0);
