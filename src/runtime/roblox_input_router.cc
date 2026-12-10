@@ -24,6 +24,15 @@ bool InputTraceEnabled() {
   return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
 }
 
+float MouseWheelDelta(float delta_y) {
+  static const char* value = std::getenv("MOCKTAIL_GAMESCOPE_WHEEL_FIX");
+  const bool gamescope_wayland_fix =
+      value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
+  // Nested Gamescope republishes scroll detents as 1.0 Wayland axis units;
+  // nested Wayland clients expect 10.0 units per detent.
+  return gamescope_wayland_fix ? delta_y * 10.0F : delta_y;
+}
+
 Status InvalidArgument(const char* message) {
   return Status::Error(StatusCode::kInvalidArgument,
                        message != nullptr ? message : "invalid input event");
@@ -643,7 +652,7 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseWheelLocked(
   }
   const platform::SurfaceCoordinateTransform transform =
       CoordinateTransform(snapshot_.viewport);
-  const float native_delta_y = event.delta_y;
+  const float native_delta_y = MouseWheelDelta(event.delta_y);
   if (!event.relative_mode) {
     mouse_x_ = transform.HostLogicalToGuestX(std::max(0.0f, event.mouse_x));
     mouse_y_ = transform.HostLogicalToGuestY(std::max(0.0f, event.mouse_y));
