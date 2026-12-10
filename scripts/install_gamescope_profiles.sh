@@ -15,16 +15,15 @@ install -Dm755 "${project_root}/packaging/gamescope/mocktail-gamescope" \
 install -d -m755 "${applications_dir}"
 
 install_desktop_entry() {
-  local preset="$1"
-  local title="$2"
-  local desktop_file="${applications_dir}/space.bigrat.mocktail.${preset}.desktop"
+  local title="$1"
+  local desktop_file="${applications_dir}/space.bigrat.mocktail.gamescope.desktop"
   cat >"${desktop_file}" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Mocktail (${title})
 GenericName=Roblox Player
 Comment=Configure resolution and play Roblox in Gamescope
-Exec="${launcher}" --app-id space.bigrat.mocktail.build --preset ${preset}
+Exec="${launcher}" --app-id space.bigrat.mocktail.build
 TryExec=${launcher}
 Icon=space.bigrat.mocktail.build
 StartupWMClass=space.bigrat.mocktail.build
@@ -34,8 +33,9 @@ EOF
   chmod 644 "${desktop_file}"
 }
 
-install_desktop_entry 720p 720p
+install_desktop_entry Gamescope
 rm -f -- \
+  "${applications_dir}/space.bigrat.mocktail.720p.desktop" \
   "${applications_dir}/space.bigrat.mocktail.540p.desktop" \
   "${applications_dir}/space.bigrat.mocktail.480p.desktop"
 
@@ -66,6 +66,6 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 
 printf 'Installed optional Gamescope profiles:\n'
-printf '  720p default: %s\n' "${applications_dir}/space.bigrat.mocktail.720p.desktop"
+printf '  Game launcher: %s\n' "${applications_dir}/space.bigrat.mocktail.gamescope.desktop"
 printf '  Settings:     %s\n' "${settings_file}"
 printf 'Normal Mocktail launch is unchanged. Gamescope must be installed on the host.\n'
