@@ -23,9 +23,9 @@ install_desktop_entry() {
 Type=Application
 Name=Mocktail (${title})
 GenericName=Roblox Player
-Comment=Play Roblox in a lower-resolution Gamescope session
+Comment=Configure resolution and play Roblox in Gamescope
 Exec="${launcher}" --app-id space.bigrat.mocktail.build --preset ${preset}
-TryExec=gamescope
+TryExec=${launcher}
 Icon=space.bigrat.mocktail.build
 StartupWMClass=space.bigrat.mocktail.build
 Categories=Game;
@@ -45,9 +45,9 @@ cat >"${settings_file}" <<EOF
 Type=Application
 Name=Mocktail Render Settings
 GenericName=Roblox Player
-Comment=Choose resolution and upscaling before launching Roblox
+Comment=Choose render resolution, output size, and upscaling before launching Roblox
 Exec="${launcher}" --app-id space.bigrat.mocktail.build --configure
-TryExec=gamescope
+TryExec=${launcher}
 Icon=space.bigrat.mocktail.build
 StartupWMClass=space.bigrat.mocktail.build
 Categories=Game;

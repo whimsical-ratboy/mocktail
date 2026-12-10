@@ -1,0 +1,16 @@
+diff --git a/src/Backends/WaylandBackend.cpp b/src/Backends/WaylandBackend.cpp
+index 9b3cfbd..0a92407 100644
+--- a/src/Backends/WaylandBackend.cpp
++++ b/src/Backends/WaylandBackend.cpp
+@@ -3336,7 +3336,10 @@ namespace gamescope
+         if ( !cv_wayland_mouse_warp_without_keyboard_focus && !m_bKeyboardEntered )
+             return;
+ 
+-        if ( m_uAxisSource != WL_POINTER_AXIS_SOURCE_WHEEL )
++        // Forward both physical wheel detents and two-finger touchpad scrolls.
++        // Other sources (e.g. continuous tablet/trackball axes) remain filtered.
++        if ( m_uAxisSource != WL_POINTER_AXIS_SOURCE_WHEEL &&
++             m_uAxisSource != WL_POINTER_AXIS_SOURCE_FINGER )
+             return;
+ 
+         if ( flX == 0.0 && flY == 0.0 )

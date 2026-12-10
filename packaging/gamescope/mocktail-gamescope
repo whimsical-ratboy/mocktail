@@ -116,34 +116,45 @@ if [[ "$configure" == true ]]; then
     *) preset_choices='720p|540p|480p' ;;
   esac
   case "$output" in
-    1920x1080) output_choices='1920x1080|Native|1600x900|1280x720' ;;
-    1600x900) output_choices='1600x900|Native|1920x1080|1280x720' ;;
-    1280x720) output_choices='1280x720|Native|1920x1080|1600x900' ;;
-    *) output_choices='Native|1920x1080|1600x900|1280x720' ;;
+    1920x1080) output_choices='1920x1080|Native|1600x900|1280x720|Custom' ;;
+    1600x900) output_choices='1600x900|Native|1920x1080|1280x720|Custom' ;;
+    1280x720) output_choices='1280x720|Native|1920x1080|1600x900|Custom' ;;
+    *) output_choices='Custom|Native|1920x1080|1600x900|1280x720' ;;
   esac
   case "$filter" in
-    fsr) filter_choices='fsr|linear' ;;
-    *) filter_choices='linear|fsr' ;;
+    fsr) filter_choices='FSR 1|Bilinear' ;;
+    *) filter_choices='Bilinear|FSR 1' ;;
   esac
-  if [[ "$gamescope_backend" == sdl ]]; then
-    backend_choices='sdl|wayland'
-  else
-    backend_choices='wayland|sdl'
-  fi
   if ! dialog_result="$(zenity --forms \
       --title='Mocktail render settings' \
-      --text='Choose the internal resolution, display output, upscaling, and input backend.' \
+      --text='Choose the game render size, display output size, and upscaling method.' \
       --add-combo='Internal resolution' --combo-values="$preset_choices" \
       --add-combo='Output resolution' --combo-values="$output_choices" \
       --add-combo='Upscaling filter' --combo-values="$filter_choices" \
-      --add-combo='Input backend' --combo-values="$backend_choices" \
       --separator='|' 2>/dev/null)"; then
     exit 0
   fi
-  IFS='|' read -r preset output filter gamescope_backend <<<"$dialog_result"
-  [[ -n "$preset" && -n "$output" && -n "$filter" && -n "$gamescope_backend" ]] || Die \
+  IFS='|' read -r preset output filter_choice <<<"$dialog_result"
+  [[ -n "$preset" && -n "$output" && -n "$filter_choice" ]] || Die \
     'the settings dialog returned an incomplete choice.'
-  [[ "$output" == Native ]] && output=native
+  case "$filter_choice" in
+    Bilinear) filter=linear ;;
+    'FSR 1') filter=fsr ;;
+    *) Die "unsupported upscaler '$filter_choice'" ;;
+  esac
+  case "$output" in
+    Native) output=native ;;
+    Custom)
+      if ! output="$(zenity --entry \
+          --title='Custom output resolution' \
+          --text='Enter output size as WIDTHxHEIGHT:' \
+          --entry-text="$([[ "$output" =~ ^[0-9]+x[0-9]+$ ]] && printf '%s' "$output" || printf '1920x1080')" \
+          2>/dev/null)"; then
+        exit 0
+      fi
+      ;;
+  esac
+  [[ -n "$output" ]] || Die 'the output resolution cannot be empty.'
 fi
 
 case "$preset" in
@@ -196,8 +207,15 @@ if [[ "$configure" == true ]]; then
 fi
 
 dry_run="${MOCKTAIL_GAMESCOPE_DRY_RUN:-0}"
+gamescope_bin="${MOCKTAIL_GAMESCOPE_BIN:-}"
+if [[ -z "$gamescope_bin" && -x "${HOME}/.local/bin/gamescope-mocktail" ]]; then
+  gamescope_bin="${HOME}/.local/bin/gamescope-mocktail"
+fi
+if [[ -z "$gamescope_bin" ]]; then
+  gamescope_bin="gamescope"
+fi
 if [[ "$dry_run" != 1 ]]; then
-  command -v gamescope >/dev/null 2>&1 || Die \
+  command -v "$gamescope_bin" >/dev/null 2>&1 || [[ -x "$gamescope_bin" ]] || Die \
     'Gamescope is not installed on the host; install it with your CachyOS package manager.'
 fi
 
@@ -246,4 +264,4 @@ fi
 
 printf 'Starting Mocktail: %s (%dx%d surface), %s output, %s filter\n' \
   "$preset" "$game_width" "$game_height" "$output" "$filter" >&2
-exec gamescope "${gamescope_args[@]}" -- "${game_command[@]}"
+exec "$gamescope_bin" "${gamescope_args[@]}" -- "${game_command[@]}"

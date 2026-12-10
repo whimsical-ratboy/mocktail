@@ -1,0 +1,62 @@
+From f6f4cdacb5868589451c26517cb5eb2373c94593 Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Thu, 10 Dec 2026 12:51:29 +0000
+Subject: [PATCH 2/3] wayland: accept scroll while the pointer is locked even
+ if no toplevel enter was recorded
+
+---
+ src/Backends/WaylandBackend.cpp | 14 +++++++++++---
+ 1 file changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/src/Backends/WaylandBackend.cpp b/src/Backends/WaylandBackend.cpp
+index 676d49d..98cbdcb 100644
+--- a/src/Backends/WaylandBackend.cpp
++++ b/src/Backends/WaylandBackend.cpp
+@@ -539,6 +539,7 @@ namespace gamescope
+         void HandleKey( uint32_t uKey, bool bPressed );
+         void RunHotkey( uint32_t uKey );
+         void ReleaseHeldKeys();
++        bool ShouldHandleScroll() const;
+ 
+         CWaylandBackend *m_pBackend = nullptr;
+ 
+@@ -3232,10 +3233,17 @@ namespace gamescope
+         wlserver_mousebutton( uButton, uState == WL_POINTER_BUTTON_STATE_PRESSED, ++m_uFakeTimestamp );
+         wlserver_unlock();
+     }
++    bool CWaylandInputThread::ShouldHandleScroll() const
++    {
++        // While the pointer is locked (relative mouse mode) the compositor routes input to the locked
++        // gamescope toplevel, and Wayland_RelativePointer_RelativeMotion already forwards without
++        // consulting m_bMouseEntered. Scroll must follow the same rule or it is dropped while motion works.
++        return m_bMouseEntered || m_pBackend->m_bPointerLocked;
++    }
+     void CWaylandInputThread::Wayland_Pointer_Axis( wl_pointer *pPointer, uint32_t uTime, uint32_t uAxis, wl_fixed_t fValue )
+     {
+         // Ignore any pointer events for which the `enter` event surface didn't pass `IsGamescopeToplevel` (libdecor frame)
+-        if ( !m_bMouseEntered )
++        if ( !ShouldHandleScroll() )
+             return;
+ 
+         if ( uAxis != WL_POINTER_AXIS_VERTICAL_SCROLL && uAxis != WL_POINTER_AXIS_HORIZONTAL_SCROLL )
+@@ -3249,7 +3257,7 @@ namespace gamescope
+     void CWaylandInputThread::Wayland_Pointer_Axis_Source( wl_pointer *pPointer, uint32_t uAxisSource )
+     {
+         // Ignore any pointer events for which the `enter` event surface didn't pass `IsGamescopeToplevel` (libdecor frame)
+-        if ( !m_bMouseEntered )
++        if ( !ShouldHandleScroll() )
+             return;
+ 
+         m_uAxisSource = uAxisSource;
+@@ -3269,7 +3277,7 @@ namespace gamescope
+     void CWaylandInputThread::Wayland_Pointer_Axis_Value120( wl_pointer *pPointer, uint32_t uAxis, int32_t nValue120 )
+     {
+         // Ignore any pointer events for which the `enter` event surface didn't pass `IsGamescopeToplevel` (libdecor frame)
+-        if ( !m_bMouseEntered )
++        if ( !ShouldHandleScroll() )
+             return;
+         if ( !cv_wayland_mouse_warp_without_keyboard_focus && !m_bKeyboardEntered )
+             return;
+-- 
+2.43.0
+
