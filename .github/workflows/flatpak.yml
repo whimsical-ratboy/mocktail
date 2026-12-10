@@ -115,7 +115,7 @@ jobs:
             "${bundle_keys[@]}" \
             repo \
             "Mocktail-${FLATPAK_ARCH}.flatpak" \
-            space.bigrat.mocktail \
+            space.bigrat.mocktail.build \
             stable
 
       - name: Upload Flatpak
@@ -206,7 +206,7 @@ jobs:
               --no-update-summary \
               repo "flatpak-bundles/Mocktail-${arch}.flatpak"
             ostree --repo=repo refs | \
-              grep -Fxq "app/space.bigrat.mocktail/${arch}/stable"
+              grep -Fxq "app/space.bigrat.mocktail.build/${arch}/stable"
           done
           flatpak build-update-repo \
             --generate-static-deltas \

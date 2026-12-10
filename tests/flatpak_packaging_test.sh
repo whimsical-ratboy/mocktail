@@ -25,7 +25,7 @@ import sys
 with open(sys.argv[1], encoding="utf-8") as source:
     manifest = json.load(source)
 
-assert manifest["app-id"] == "space.bigrat.mocktail"
+assert manifest["app-id"] == "space.bigrat.mocktail.build"
 assert manifest["runtime"] == "org.gnome.Platform"
 assert manifest["runtime-version"] == "50"
 assert manifest["sdk"] == "org.gnome.Sdk"
