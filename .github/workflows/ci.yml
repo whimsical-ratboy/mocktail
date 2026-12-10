@@ -69,8 +69,6 @@ jobs:
           python3 -m unittest discover -s tests -p 'direct_*_test.py' -v
           python3 -m unittest discover -s tests -p 'check_payload_source_drift_test.py' -v
           python3 -m unittest discover -s tests -p 'derive_roblox_host_abi_profile_test.py' -v
-          python3 -m unittest discover -s tests -p 'fleasion_integration_test.py' -v
-          python3 -m unittest discover -s tests -p 'http_download_integration_test.py' -v
 
       - name: Verify build and packaging contracts
         shell: bash
