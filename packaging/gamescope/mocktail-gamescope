@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# Optional host launcher for lower-resolution Mocktail sessions.
+# Gamescope must be installed on the host; it cannot be launched from inside
+# Mocktail's Flatpak sandbox.
+
+set -Eeuo pipefail
+
+Die() {
+  printf 'mocktail-gamescope: %s\n' "$*" >&2
+  exit 2
+}
+
+Usage() {
+  cat <<'EOF'
+Usage: mocktail-gamescope [options] [-- Mocktail arguments...]
+
+Options:
+  --preset 720p|540p|480p       Game surface size (default: 720p)
+  --output WIDTHxHEIGHT|native  Gamescope output (default: 1920x1080)
+  --filter linear|fsr           Upscaling filter (default: linear)
+  --video-driver x11|wayland    SDL video driver (default: wayland)
+  --gamescope-backend NAME     Gamescope backend: wayland or sdl
+  --configure                   Open and save the pre-launch settings dialog
+  --app-id APP_ID               Flatpak app ID (auto-detected by default)
+  --mangoapp                    Show MangoHud's Gamescope overlay if installed
+  -h, --help                    Show this help
+EOF
+}
+
+preset=720p
+output=1920x1080
+filter=linear
+video_driver=wayland
+gamescope_backend=wayland
+app_id="${MOCKTAIL_GAMESCOPE_APP_ID:-}"
+mangoapp=false
+configure=false
+mocktail_args=()
+
+config_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/mocktail"
+config_file="${config_dir}/gamescope.conf"
+if [[ -r "$config_file" ]]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+      preset) preset="$value" ;;
+      output) output="$value" ;;
+      filter) filter="$value" ;;
+      video_driver) video_driver="$value" ;;
+      gamescope_backend) gamescope_backend="$value" ;;
+    esac
+  done <"$config_file"
+fi
+
+while (($#)); do
+  case "$1" in
+    --preset)
+      (($# >= 2)) || Die '--preset requires a value'
+      preset="$2"
+      shift 2
+      ;;
+    --output)
+      (($# >= 2)) || Die '--output requires a value'
+      output="$2"
+      shift 2
+      ;;
+    --filter)
+      (($# >= 2)) || Die '--filter requires a value'
+      filter="$2"
+      shift 2
+      ;;
+    --video-driver)
+      (($# >= 2)) || Die '--video-driver requires a value'
+      video_driver="$2"
+      shift 2
+      ;;
+    --gamescope-backend)
+      (($# >= 2)) || Die '--gamescope-backend requires a value'
+      gamescope_backend="$2"
+      shift 2
+      ;;
+    --configure)
+      configure=true
+      shift
+      ;;
+    --app-id)
+      (($# >= 2)) || Die '--app-id requires a value'
+      app_id="$2"
+      shift 2
+      ;;
+    --mangoapp)
+      mangoapp=true
+      shift
+      ;;
+    --)
+      shift
+      mocktail_args=("$@")
+      break
+      ;;
+    -h|--help)
+      Usage
+      exit 0
+      ;;
+    *)
+      Die "unknown option: $1 (pass Mocktail arguments after --)"
+      ;;
+  esac
+done
+
+if [[ "$configure" == true ]]; then
+  command -v zenity >/dev/null 2>&1 || Die \
+    'the settings dialog requires Zenity; install zenity or launch with --preset.'
+
+  case "$preset" in
+    540p) preset_choices='540p|720p|480p' ;;
+    480p) preset_choices='480p|720p|540p' ;;
+    *) preset_choices='720p|540p|480p' ;;
+  esac
+  case "$output" in
+    1920x1080) output_choices='1920x1080|Native|1600x900|1280x720' ;;
+    1600x900) output_choices='1600x900|Native|1920x1080|1280x720' ;;
+    1280x720) output_choices='1280x720|Native|1920x1080|1600x900' ;;
+    *) output_choices='Native|1920x1080|1600x900|1280x720' ;;
+  esac
+  case "$filter" in
+    fsr) filter_choices='fsr|linear' ;;
+    *) filter_choices='linear|fsr' ;;
+  esac
+  if [[ "$gamescope_backend" == sdl ]]; then
+    backend_choices='sdl|wayland'
+  else
+    backend_choices='wayland|sdl'
+  fi
+  if ! dialog_result="$(zenity --forms \
+      --title='Mocktail render settings' \
+      --text='Choose the internal resolution, display output, upscaling, and input backend.' \
+      --add-combo='Internal resolution' --combo-values="$preset_choices" \
+      --add-combo='Output resolution' --combo-values="$output_choices" \
+      --add-combo='Upscaling filter' --combo-values="$filter_choices" \
+      --add-combo='Input backend' --combo-values="$backend_choices" \
+      --separator='|' 2>/dev/null)"; then
+    exit 0
+  fi
+  IFS='|' read -r preset output filter gamescope_backend <<<"$dialog_result"
+  [[ -n "$preset" && -n "$output" && -n "$filter" && -n "$gamescope_backend" ]] || Die \
+    'the settings dialog returned an incomplete choice.'
+  [[ "$output" == Native ]] && output=native
+fi
+
+case "$preset" in
+  720p) game_width=1280; game_height=720 ;;
+  540p) game_width=960; game_height=540 ;;
+  480p) game_width=854; game_height=480 ;;
+  *) Die "unsupported preset '$preset' (choose 720p, 540p, or 480p)" ;;
+esac
+
+case "$filter" in
+  linear|fsr) ;;
+  *) Die "unsupported filter '$filter' (choose linear or fsr)" ;;
+esac
+
+case "$video_driver" in
+  x11|wayland) ;;
+  *) Die "unsupported SDL video driver '$video_driver' (choose x11 or wayland)" ;;
+esac
+
+case "$gamescope_backend" in
+  wayland|sdl) ;;
+  *) Die "unsupported Gamescope backend '$gamescope_backend' (choose wayland or sdl)" ;;
+esac
+
+output_args=()
+if [[ "$output" != native ]]; then
+  if [[ "$output" =~ ^([1-9][0-9]{2,4})x([1-9][0-9]{2,4})$ ]]; then
+    output_width="${BASH_REMATCH[1]}"
+    output_height="${BASH_REMATCH[2]}"
+    ((10#$output_width <= 16384 && 10#$output_height <= 16384)) ||
+      Die 'custom output dimensions must be at most 16384x16384'
+    output_args=(-W "$output_width" -H "$output_height")
+  else
+    Die "invalid output '$output' (use WIDTHxHEIGHT or native)"
+  fi
+fi
+
+if [[ "$configure" == true ]]; then
+  mkdir -p "$config_dir"
+  config_tmp="${config_file}.tmp.$$"
+  {
+    printf 'preset=%s\n' "$preset"
+    printf 'output=%s\n' "$output"
+    printf 'filter=%s\n' "$filter"
+    printf 'video_driver=%s\n' "$video_driver"
+    printf 'gamescope_backend=%s\n' "$gamescope_backend"
+  } >"$config_tmp"
+  chmod 600 "$config_tmp"
+  mv -f -- "$config_tmp" "$config_file"
+fi
+
+dry_run="${MOCKTAIL_GAMESCOPE_DRY_RUN:-0}"
+if [[ "$dry_run" != 1 ]]; then
+  command -v gamescope >/dev/null 2>&1 || Die \
+    'Gamescope is not installed on the host; install it with your CachyOS package manager.'
+fi
+
+if [[ -z "$app_id" ]] && command -v flatpak >/dev/null 2>&1; then
+  # Prefer the user's custom build, then the standard Flathub ID.
+  for candidate in \
+      space.bigrat.mocktail.build \
+      space.bigrat.mocktail; do
+    if flatpak info "$candidate" >/dev/null 2>&1; then
+      app_id="$candidate"
+      break
+    fi
+  done
+fi
+
+if [[ -n "$app_id" ]]; then
+  command -v flatpak >/dev/null 2>&1 || Die \
+    'Flatpak was selected, but the flatpak command is unavailable.'
+  flatpak info "$app_id" >/dev/null 2>&1 || Die \
+    "Flatpak app '$app_id' is not installed. Set MOCKTAIL_GAMESCOPE_APP_ID or pass --app-id."
+  game_command=(flatpak run "--env=SDL_VIDEODRIVER=${video_driver}")
+  game_command+=("$app_id" "${mocktail_args[@]}")
+elif command -v mocktail >/dev/null 2>&1; then
+  game_command=(env "SDL_VIDEODRIVER=${video_driver}")
+  game_command+=(mocktail "${mocktail_args[@]}")
+else
+  Die 'could not find an installed Mocktail Flatpak or native mocktail command.'
+fi
+
+gamescope_args=(--backend "$gamescope_backend" -f -r 60.02 -S fit -w "$game_width" -h "$game_height" -F "$filter")
+if [[ "$video_driver" == wayland ]]; then
+  gamescope_args+=(--expose-wayland)
+fi
+gamescope_args+=(--force-grab-cursor --force-windows-fullscreen)
+gamescope_args+=("${output_args[@]}")
+if [[ "$mangoapp" == true ]]; then
+  gamescope_args+=(--mangoapp)
+fi
+
+if [[ "$dry_run" == 1 ]]; then
+  printf 'Gamescope:'
+  printf ' %q' "${gamescope_args[@]}" -- "${game_command[@]}"
+  printf '\n'
+  exit 0
+fi
+
+printf 'Starting Mocktail: %s (%dx%d surface), %s output, %s filter\n' \
+  "$preset" "$game_width" "$game_height" "$output" "$filter" >&2
+exec gamescope "${gamescope_args[@]}" -- "${game_command[@]}"
