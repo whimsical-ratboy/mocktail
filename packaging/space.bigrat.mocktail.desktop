@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Mocktail
+Name=Mocktail build
 GenericName=Roblox Player
 Comment=Play Roblox on Linux
 Exec=mocktail %u
-Icon=space.bigrat.mocktail
-StartupWMClass=space.bigrat.mocktail
+Icon=space.bigrat.mocktail.build
+StartupWMClass=space.bigrat.mocktail.build
 Categories=Game;
 Terminal=false
 MimeType=x-scheme-handler/roblox;x-scheme-handler/roblox-player;

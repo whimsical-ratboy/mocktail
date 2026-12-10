@@ -2,7 +2,7 @@
 <!-- Copyright 2026 Mocktail Project Authors -->
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 <component type="desktop-application">
-  <id>space.bigrat.mocktail</id>
+  <id>space.bigrat.mocktail.build</id>
   <name>Mocktail</name>
   <summary>Play Roblox on Linux</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -38,7 +38,7 @@
       <caption>Play DOORS on Linux</caption>
     </screenshot>
   </screenshots>
-  <launchable type="desktop-id">space.bigrat.mocktail.desktop</launchable>
+  <launchable type="desktop-id">space.bigrat.mocktail.build.desktop</launchable>
   <content_rating type="oars-1.1">
     <content_attribute id="violence-cartoon">moderate</content_attribute>
     <content_attribute id="violence-fantasy">moderate</content_attribute>
