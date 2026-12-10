@@ -171,6 +171,26 @@ TEST(SdlEventConverterTest, PreservesHostWheelDirectionAndPrecision) {
   }
 }
 
+TEST(SdlEventConverterTest, AppliesExplicitWheelScaleWithoutChangingPosition) {
+  SDL_Event source{};
+  source.type = SDL_EVENT_MOUSE_WHEEL;
+  source.wheel.x = 0.5f;
+  source.wheel.y = -0.25f;
+  source.wheel.mouse_x = 320.0f;
+  source.wheel.mouse_y = 180.0f;
+  platform::PlatformEvent event;
+  auto* non_owning_window = reinterpret_cast<SDL_Window*>(0x1);
+
+  ASSERT_TRUE(platform::ConvertSdlEvent(non_owning_window, source, &event,
+                                        false, 10.0f));
+  const auto* wheel = std::get_if<platform::MouseWheelEvent>(&event.payload);
+  ASSERT_NE(wheel, nullptr);
+  EXPECT_FLOAT_EQ(wheel->delta_x, 5.0f);
+  EXPECT_FLOAT_EQ(wheel->delta_y, -2.5f);
+  EXPECT_FLOAT_EQ(wheel->mouse_x, 320.0f);
+  EXPECT_FLOAT_EQ(wheel->mouse_y, 180.0f);
+}
+
 TEST(SdlEventConverterTest, PreservesRelativeModeForAllMouseEvents) {
   auto* window = reinterpret_cast<SDL_Window*>(0x1);
   platform::PlatformEvent event;

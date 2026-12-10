@@ -652,6 +652,18 @@ void RobloxInputRuntime::LogFirstDispatch(
     const RobloxInputDispatchResult& result) {
   std::lock_guard<std::mutex> lock(log_mutex_);
   if (result.dispatched() &&
+      result.kind == RobloxInputEventKind::kMouseMotion &&
+      !logged_mouse_motion_) {
+    logged_mouse_motion_ = true;
+    std::fprintf(stderr,
+                 "  [input] first mouse motion reached Roblox native input\n");
+  } else if (result.dispatched() &&
+             result.kind == RobloxInputEventKind::kMouseWheel &&
+             !logged_mouse_wheel_) {
+    logged_mouse_wheel_ = true;
+    std::fprintf(stderr,
+                 "  [input] first mouse wheel reached Roblox native input\n");
+  } else if (result.dispatched() &&
       result.kind == RobloxInputEventKind::kMouseButton &&
       !logged_mouse_button_) {
     logged_mouse_button_ = true;

@@ -15,7 +15,8 @@ namespace platform {
 // contract.
 bool ConvertSdlEvent(SDL_Window* window, const SDL_Event& source,
                      PlatformEvent* destination,
-                     bool relative_mouse_mode = false);
+                     bool relative_mouse_mode = false,
+                     float mouse_wheel_scale = 1.0F);
 
 }  // namespace platform
 }  // namespace mocktail

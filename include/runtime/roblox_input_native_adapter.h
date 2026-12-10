@@ -134,6 +134,8 @@ class RobloxInputRuntime final {
   RobloxInputRouter router_;
   mutable std::mutex log_mutex_;
   bool logged_mouse_button_ = false;
+  bool logged_mouse_motion_ = false;
+  bool logged_mouse_wheel_ = false;
   bool logged_touch_ = false;
   bool logged_keyboard_ = false;
   bool logged_text_ = false;

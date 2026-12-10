@@ -172,6 +172,7 @@ TEST(WindowPointerCaptureOwnerTest,
   query.locked_center = false;
   ASSERT_TRUE(owner.OnRightButton(false, false));
   EXPECT_FALSE(owner.captured());
+  EXPECT_FALSE(owner.ShouldDispatchMouseMotion());
   EXPECT_TRUE(owner.ShouldDispatchMouseMotion());
 }
 
@@ -222,6 +223,7 @@ TEST(WindowPointerCaptureOwnerTest,
   ASSERT_TRUE(owner.OnRightButton(false, false));
 
   EXPECT_FALSE(owner.captured());
+  EXPECT_FALSE(owner.ShouldDispatchMouseMotion());
   EXPECT_TRUE(owner.ShouldDispatchMouseMotion());
 }
 

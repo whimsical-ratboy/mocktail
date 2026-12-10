@@ -182,7 +182,24 @@ bool WindowPointerCaptureOwner::Shutdown() {
   shift_key_pressed_during_right_drag_ = false;
   wait_for_native_unlock_after_right_drag_ = false;
   discard_next_motion_after_right_drag_ = false;
-  return Apply(false, true, true);
+  if (backend_ == nullptr) {
+    captured_ = false;
+    cursor_visible_ = true;
+    return true;
+  }
+  const bool was_captured = captured_;
+  const bool cursor_was_hidden = !cursor_visible_;
+  const bool result = backend_->Shutdown();
+  captured_ = false;
+  cursor_visible_ = true;
+  if (was_captured) {
+    std::fprintf(stderr,
+                 "  [input] SDL relative pointer capture released for shutdown\n");
+  }
+  if (cursor_was_hidden) {
+    std::fprintf(stderr, "  [input] SDL system cursor shown for shutdown\n");
+  }
+  return result;
 }
 
 bool WindowPointerCaptureOwner::Apply(bool capture, bool cursor_visible,
@@ -265,6 +282,21 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, bool cursor_visible,
     capture_anchor_valid_ = false;
   }
   return cursor_visible ? SDL_ShowCursor() : SDL_HideCursor();
+}
+
+bool SdlPointerCaptureBackend::Shutdown() {
+  auto* window = static_cast<SDL_Window*>(window_);
+  if (window == nullptr) {
+    relative_mode_ = false;
+    capture_anchor_valid_ = false;
+    return false;
+  }
+  const bool relative_released =
+      !relative_mode_ || SDL_SetWindowRelativeMouseMode(window, false);
+  SDL_SetWindowMouseGrab(window, false);
+  relative_mode_ = false;
+  capture_anchor_valid_ = false;
+  return SDL_ShowCursor() && relative_released;
 }
 
 }  // namespace window

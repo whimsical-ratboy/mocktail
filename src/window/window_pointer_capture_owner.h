@@ -21,6 +21,9 @@ class PointerCaptureBackend {
   // transient RMB camera-drag release should restore it.
   virtual bool Apply(bool relative_mode, bool cursor_visible,
                       bool restore_anchor_on_release) = 0;
+  // Window destruction does not need to reposition the cursor. Backends can
+  // release capture without sending a final pointer warp to the compositor.
+  virtual bool Shutdown() { return Apply(false, true, false); }
 };
 
 class WindowPointerCaptureOwner final {
@@ -86,6 +89,7 @@ class SdlPointerCaptureBackend final : public PointerCaptureBackend {
 
   bool Apply(bool relative_mode, bool cursor_visible,
              bool restore_anchor_on_release) override;
+  bool Shutdown() override;
 
  private:
   void* window_ = nullptr;

@@ -244,6 +244,13 @@ bool IsEnabledEnv(const char* name) {
   return value != nullptr && std::strcmp(value, "0") != 0;
 }
 
+float SdlMouseWheelScale() {
+  // Gamescope 3.17's nested Wayland input path forwards one wheel detent as
+  // 1.0 Wayland axis unit. SDL converts Wayland units to detents by dividing
+  // by 10, so restore the detent magnitude only for our Gamescope launcher.
+  return IsEnabledEnv("MOCKTAIL_GAMESCOPE_WHEEL_FIX") ? 10.0F : 1.0F;
+}
+
 bool IsDisabledEnv(const char* name) {
   const char* value = GetEnvNonEmpty(name);
   return value != nullptr &&
@@ -261,6 +268,12 @@ bool WindowStatePersistenceSuppressed() {
 bool IsWaylandVideoDriver() {
   const char* driver = SDL_GetCurrentVideoDriver();
   return driver != nullptr && std::strcmp(driver, "wayland") == 0;
+}
+
+void LogSdlVideoDriver() {
+  const char* driver = SDL_GetCurrentVideoDriver();
+  std::fprintf(stderr, "  [window] SDL video driver=%s\n",
+               driver != nullptr ? driver : "unknown");
 }
 
 bool SavedPositionIntersectsDisplay(const PersistedWindowState& state) {
@@ -859,6 +872,8 @@ bool ActivateWindowEventLifecycles() {
             g_state.native_window, pixel_width, pixel_height);
     return false;
   }
+  fprintf(stderr, "  [window] SDL host surface pixels=%dx%d\n",
+          pixel_width, pixel_height);
   const Status surface_status = g_window_surface_lifecycle.Activate(
       reinterpret_cast<uintptr_t>(g_state.native_window),
       static_cast<uint32_t>(pixel_width), static_cast<uint32_t>(pixel_height),
@@ -1134,6 +1149,7 @@ bool Init(int width, int height, const char* title) {
       fprintf(stderr, "  [window] SDL_Init failed: %s\n", SDL_GetError());
       return false;
     }
+    LogSdlVideoDriver();
     const WindowStartupPresentationPlan presentation =
         RestoredWindowPresentationPlan();
     SDL_WindowFlags window_flags = ApplyHighPixelDensityWindowFlag(
@@ -1265,6 +1281,7 @@ bool Init(int width, int height, const char* title) {
     fprintf(stderr, "  [window] SDL_Init failed: %s\n", SDL_GetError());
     return false;
   }
+  LogSdlVideoDriver();
   if (WindowTraceEnabled()) {
     fprintf(stderr, "  [window] SDL_Init(SDL_INIT_VIDEO) succeeded (video=%s)\n",
             SDL_GetCurrentVideoDriver());
@@ -2357,7 +2374,13 @@ bool PumpEvents() {
     const bool converted =
         platform::ConvertSdlEvent(
             g_state.sdl_window, event, &platform_event,
-            SDL_GetWindowRelativeMouseMode(g_state.sdl_window));
+            SDL_GetWindowRelativeMouseMode(g_state.sdl_window),
+            SdlMouseWheelScale());
+    if (event.type == SDL_EVENT_MOUSE_MOTION &&
+        g_pointer_capture_owner != nullptr &&
+        !g_pointer_capture_owner->ShouldDispatchMouseMotion()) {
+      continue;
+    }
     if (is_window_event && g_window_surface_lifecycle.active()) {
       int pixel_width = 0;
       int pixel_height = 0;
@@ -2537,6 +2560,7 @@ void Shutdown() {
   if (g_text_input_owner != nullptr) {
     g_text_input_owner->Shutdown();
   }
+  std::fprintf(stderr, "  [window] releasing input capture for shutdown\n");
   if (g_pointer_capture_owner != nullptr &&
       !g_pointer_capture_owner->Shutdown()) {
     fprintf(stderr, "  [input] SDL pointer capture shutdown failed\n");
@@ -2557,10 +2581,13 @@ void Shutdown() {
     g_state.egl_context = nullptr;
   }
   if (g_state.sdl_window) {
+    std::fprintf(stderr, "  [window] destroying SDL window\n");
     SDL_DestroyWindow(g_state.sdl_window);
     g_state.sdl_window = nullptr;
   }
+  std::fprintf(stderr, "  [window] quitting SDL\n");
   SDL_Quit();
+  std::fprintf(stderr, "  [window] SDL shutdown complete\n");
   g_state.initialised = false;
   g_state.native_window = nullptr;
   g_state.egl_swap_interval = nullptr;

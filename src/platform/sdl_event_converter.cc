@@ -6,7 +6,8 @@ namespace mocktail {
 namespace platform {
 
 bool ConvertSdlEvent(SDL_Window* window, const SDL_Event& source,
-                     PlatformEvent* destination, bool relative_mouse_mode) {
+                     PlatformEvent* destination, bool relative_mouse_mode,
+                     float mouse_wheel_scale) {
   if (window == nullptr || destination == nullptr) {
     return false;
   }
@@ -70,10 +71,11 @@ bool ConvertSdlEvent(SDL_Window* window, const SDL_Event& source,
           source.button.x, source.button.y, relative_mouse_mode};
       return true;
     case SDL_EVENT_MOUSE_WHEEL: {
-      // SDL already applies the host's natural-scrolling preference to x/y.
-      // Undoing SDL_MOUSEWHEEL_FLIPPED here would ignore the OS setting.
+      // SDL normalizes the direction based on the host's natural-scrolling
+      // preference. Keep that direction instead of flipping it a second time.
       destination->payload = MouseWheelEvent{
-          source.wheel.x, source.wheel.y, source.wheel.mouse_x,
+          source.wheel.x * mouse_wheel_scale,
+          source.wheel.y * mouse_wheel_scale, source.wheel.mouse_x,
           source.wheel.mouse_y, relative_mouse_mode};
       return true;
     }
