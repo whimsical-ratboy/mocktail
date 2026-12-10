@@ -231,6 +231,11 @@ bool SdlEventTraceEnabled() {
   return enabled;
 }
 
+bool InputTraceEnabled() {
+  static const bool enabled = TraceFlagEnabled("MOCKTAIL_INPUT_TRACE");
+  return enabled;
+}
+
 const char* GetEnvNonEmpty(const char* name) {
   if (name == nullptr) {
     return nullptr;
@@ -2292,6 +2297,9 @@ bool PumpEvents() {
   };
 
   SDL_Event event;
+  static unsigned input_absolute_motion_trace_count = 0;
+  static unsigned input_relative_motion_trace_count = 0;
+  static unsigned input_wheel_trace_count = 0;
   while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_FIRST,
                         SDL_EVENT_LAST) > 0) {
     if (event.type != SDL_EVENT_MOUSE_MOTION) {
@@ -2365,6 +2373,56 @@ bool PumpEvents() {
         g_state.sdl_window, event, &platform_event, relative_at_pump);
     if (converted && mouse_event && g_pointer_capture_owner) {
       g_pointer_capture_owner->PrepareMouseEvent(platform_event);
+    }
+    const auto* trace_motion =
+        std::get_if<platform::MouseMotionEvent>(&platform_event.payload);
+    if (InputTraceEnabled() && event.type == SDL_EVENT_MOUSE_MOTION &&
+        trace_motion != nullptr &&
+        ((trace_motion->relative_mode &&
+          input_relative_motion_trace_count < 64) ||
+         (!trace_motion->relative_mode &&
+          input_absolute_motion_trace_count < 8))) {
+      const auto* motion = trace_motion;
+      const unsigned trace_number = motion->relative_mode
+                                         ? ++input_relative_motion_trace_count
+                                         : ++input_absolute_motion_trace_count;
+      int logical_width = 0;
+      int logical_height = 0;
+      int pixel_width = 0;
+      int pixel_height = 0;
+      SDL_GetWindowSize(g_state.sdl_window, &logical_width, &logical_height);
+      SDL_GetWindowSizeInPixels(g_state.sdl_window, &pixel_width, &pixel_height);
+      std::fprintf(
+          stderr,
+          "  [input-trace] sdl-motion n=%u relative_at_pump=%d captured=%d "
+          "raw=(%.3f,%.3f) raw_delta=(%.3f,%.3f) "
+          "prepared_delta=(%.3f,%.3f) prepared_relative=%d "
+          "window=%dx%d pixels=%dx%d scale=%.4f\n",
+          trace_number, relative_at_pump ? 1 : 0,
+          g_pointer_capture_owner != nullptr &&
+                  g_pointer_capture_owner->captured()
+              ? 1
+              : 0,
+          event.motion.x, event.motion.y, event.motion.xrel,
+          event.motion.yrel, motion->delta_x, motion->delta_y,
+          motion->relative_mode ? 1 : 0, logical_width, logical_height,
+          pixel_width, pixel_height,
+          SDL_GetWindowDisplayScale(g_state.sdl_window));
+    } else if (InputTraceEnabled() && event.type == SDL_EVENT_MOUSE_WHEEL &&
+               input_wheel_trace_count < 12) {
+      ++input_wheel_trace_count;
+      if (const auto* wheel =
+              std::get_if<platform::MouseWheelEvent>(&platform_event.payload)) {
+        std::fprintf(
+            stderr,
+            "  [input-trace] sdl-wheel n=%u direction=%d raw=(%.3f,%.3f) "
+            "position=(%.3f,%.3f) "
+            "prepared=(%.3f,%.3f) relative=%d\n",
+            input_wheel_trace_count, static_cast<int>(event.wheel.direction),
+            event.wheel.x, event.wheel.y, event.wheel.mouse_x,
+            event.wheel.mouse_y, wheel->delta_x, wheel->delta_y,
+            wheel->relative_mode ? 1 : 0);
+      }
     }
     if (is_window_event && g_window_surface_lifecycle.active()) {
       int pixel_width = 0;

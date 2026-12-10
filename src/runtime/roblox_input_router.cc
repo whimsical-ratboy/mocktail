@@ -5,6 +5,9 @@
 #include <SDL3/SDL_scancode.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <utility>
 
 namespace mocktail {
@@ -15,6 +18,11 @@ constexpr int32_t kAndroidTouchDown = 0;
 constexpr int32_t kAndroidTouchMove = 1;
 constexpr int32_t kAndroidTouchUp = 2;
 constexpr int32_t kMaximumAndroidPointers = 32;
+
+bool InputTraceEnabled() {
+  static const char* value = std::getenv("MOCKTAIL_INPUT_TRACE");
+  return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
+}
 
 Status InvalidArgument(const char* message) {
   return Status::Error(StatusCode::kInvalidArgument,
@@ -559,12 +567,25 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseMotionLocked(
   const float clamped_x = std::clamp(mouse_x_, 0.0f, max_x);
   const float clamped_y = std::clamp(mouse_y_, 0.0f, max_y);
 
-  return NativeResultLocked(
-      sink_.mouse_move(sink_.context,
-                       event.relative_mode ? mouse_x_ : clamped_x,
-                       event.relative_mode ? mouse_y_ : clamped_y,
-                       delta_x, delta_y),
-      RobloxInputEventKind::kMouseMotion);
+  const float native_x = event.relative_mode ? mouse_x_ : clamped_x;
+  const float native_y = event.relative_mode ? mouse_y_ : clamped_y;
+  Status status = sink_.mouse_move(sink_.context, native_x, native_y, delta_x,
+                                   delta_y);
+  static unsigned trace_count = 0;
+  if (InputTraceEnabled() && trace_count < 32) {
+    ++trace_count;
+    std::fprintf(stderr,
+                 "  [input-trace] roblox-motion n=%u relative=%d "
+                 "guest=(%.3f,%.3f) delta=(%.3f,%.3f) "
+                 "viewport=%dx%d pixels=%dx%d scale=%.4f native_ok=%d\n",
+                 trace_count, event.relative_mode ? 1 : 0, native_x, native_y,
+                 delta_x, delta_y, transform.logical_width,
+                 transform.logical_height, transform.pixel_width,
+                 transform.pixel_height, transform.density_scale,
+                 status.ok() ? 1 : 0);
+  }
+  return NativeResultLocked(std::move(status),
+                            RobloxInputEventKind::kMouseMotion);
 }
 
 RobloxInputDispatchResult RobloxInputRouter::HandleMouseButtonLocked(
@@ -626,10 +647,24 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseWheelLocked(
     mouse_x_ = transform.HostLogicalToGuestX(std::max(0.0f, event.mouse_x));
     mouse_y_ = transform.HostLogicalToGuestY(std::max(0.0f, event.mouse_y));
   }
-  return NativeResultLocked(
-      sink_.mouse_wheel(sink_.context, std::max(0.0f, mouse_x_),
-                        std::max(0.0f, mouse_y_), event.delta_y),
-      RobloxInputEventKind::kMouseWheel);
+  const float native_x = std::max(0.0f, mouse_x_);
+  const float native_y = std::max(0.0f, mouse_y_);
+  Status status =
+      sink_.mouse_wheel(sink_.context, native_x, native_y, event.delta_y);
+  static unsigned trace_count = 0;
+  if (InputTraceEnabled() && trace_count < 12) {
+    ++trace_count;
+    std::fprintf(stderr,
+                 "  [input-trace] roblox-wheel n=%u relative=%d "
+                 "guest=(%.3f,%.3f) delta=(%.3f,%.3f) "
+                 "viewport=%dx%d pixels=%dx%d scale=%.4f native_ok=%d\n",
+                 trace_count, event.relative_mode ? 1 : 0, native_x, native_y,
+                 event.delta_x, event.delta_y, transform.logical_width,
+                 transform.logical_height, transform.pixel_width,
+                 transform.pixel_height, transform.density_scale,
+                 status.ok() ? 1 : 0);
+  }
+  return NativeResultLocked(std::move(status), RobloxInputEventKind::kMouseWheel);
 }
 
 RobloxInputDispatchResult RobloxInputRouter::HandleTouchLocked(
