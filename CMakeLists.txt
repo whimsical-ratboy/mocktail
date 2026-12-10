@@ -713,15 +713,12 @@ install(FILES
   DESTINATION "${MOCKTAIL_INSTALL_DATA_DIR}/metadata"
 )
 install(FILES packaging/space.bigrat.mocktail.desktop
-  RENAME space.bigrat.mocktail.build.desktop
   DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
 )
 install(FILES packaging/space.bigrat.mocktail.metainfo.xml
-  RENAME space.bigrat.mocktail.build.metainfo.xml
   DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo"
 )
 install(FILES packaging/space.bigrat.mocktail.svg
-  RENAME space.bigrat.mocktail.build.svg
   DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
 )
 set(MOCKTAIL_HICOLOR_ICON_SIZES
@@ -731,7 +728,6 @@ set(MOCKTAIL_HICOLOR_ICON_SIZES
 foreach(icon_size IN LISTS MOCKTAIL_HICOLOR_ICON_SIZES)
   install(FILES
       "packaging/icons/hicolor/${icon_size}x${icon_size}/apps/space.bigrat.mocktail.png"
-    RENAME space.bigrat.mocktail.build.png
     DESTINATION
       "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_size}x${icon_size}/apps"
   )
